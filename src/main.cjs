@@ -1,6 +1,13 @@
 const { Plugin, Protyle } = require("siyuan");
 import { mount, render, supports } from "pele";
 
+import { mathjax } from "mathjax-full/js/mathjax.js";
+import { TeX } from "mathjax-full/js/input/tex.js";
+import { SVG } from "mathjax-full/js/output/svg.js";
+import { browserAdaptor } from "mathjax-full/js/adaptors/browserAdaptor.js";
+import { RegisterHTMLHandler } from "mathjax-full/js/handlers/html.js";
+import "mathjax-full/js/input/tex/ams/AmsConfiguration.js";
+
 const selector = '[data-subtype="mermaid"][data-content]';
 let logos;
 let loadingLogos;
@@ -13,12 +20,28 @@ function icons(name) {
   return `<svg width="24" height="24" viewBox="0 0 ${width} ${height}">${icon.body}</svg>`;
 }
 
+let mathDocument;
 function math(tex, size) {
-  const svg = window.MathJax?.tex2svg?.(tex, {display: false})?.querySelector("svg");
-  if (!svg) return;
-  const box = svg.viewBox.baseVal;
-  if (!box.width || !box.height) return;
-  return {svg: svg.outerHTML, width: box.width * size / 1000, height: box.height * size / 1000};
+  if (!mathDocument) {
+    RegisterHTMLHandler(browserAdaptor());
+    mathDocument = mathjax.document(document, {
+      InputJax: new TeX({packages: ["base", "ams"], formatError: (_, error) => { throw error; }}),
+      OutputJax: new SVG({fontCache: "none"})
+    });
+  }
+  try {
+    const svg = mathDocument.convert(tex, {display: false}).querySelector("svg");
+    const box = svg.viewBox.baseVal;
+    const width = box.width * size / 1000;
+    const height = box.height * size / 1000;
+    if (!width || !height) return;
+    svg.setAttribute("width", String(width));
+    svg.setAttribute("height", String(height));
+    return {svg: svg.outerHTML, width, height};
+  } catch {
+    // Leave unsupported TeX visible in the label.
+    return;
+  }
 }
 
 const options = { icons, math, autoDirection: false, responsive: true, links: true, images: true };
